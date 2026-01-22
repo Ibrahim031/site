@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>GemiCraft</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="icon" type="image/png" href="icon/icon.png">
+    <link rel="shortcut icon" type="image/x-icon" href="icon/favicon.ico">
+</head>
+<body>
+    <!-- Canvas для Three.js -->
+    <canvas id="game-canvas"></canvas>
+
+    <div id="blocker">
+        <div id="main-menu">
+            <div id="menu-logo">
+                GEMICRAFT
+                <div id="splash-text">Now with Three.js!</div>
+            </div>
+
+            <div id="menu-buttons">
+                <button class="mc-button" id="btn-play">Singleplayer</button>
+                <div class="menu-row">
+                    <button class="mc-button" id="btn-options">Options...</button>
+                    <button class="mc-button">Quit Game</button>
+                </div>
+            </div>
+
+            <div id="menu-footer">
+                <div id="menu-version">GemiCraft 1.0.0</div>
+                <div id="menu-copyright">Copyright Gemicorp. Do not distribute!</div>
+            </div>
+        </div>
+
+        <div id="options-menu" style="display: none;">
+            <div id="menu-logo">Options</div>
+            <div id="menu-buttons">
+                <div class="menu-row">
+                    <button class="mc-button">FOV: 70</button>
+                    <button class="mc-button">Music: ON</button>
+                </div>
+                <button class="mc-button" id="btn-options-done">Done</button>
+            </div>
+        </div>
+    </div>
+    <div id="crosshair"></div>
+
+    <div id="hotbar">
+        <div class="slot active" data-id="0"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="1"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="2"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="3"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="4"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="5"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="6"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="7"><div class="icon"></div><div class="count"></div></div>
+        <div class="slot" data-id="8"><div class="icon"></div><div class="count"></div></div>
+    </div>
+
+    <div id="inventory" style="display: none;">
+        <div id="inventory-title">Инвентарь</div>
+
+        <div id="inventory-top">
+            <div id="crafting-toggle-container">
+                <button id="btn-toggle-crafting" class="mc-button" style="width: 120px; height: 30px; font-size: 14px;">2x2 / 3x3</button>
+            </div>
+            <div id="crafting-container">
+                <div id="crafting-grid" class="grid-2x2">
+                    <!-- Будет заполнено через JS -->
+                </div>
+                <div id="crafting-arrow">➜</div>
+                <div id="crafting-result-container">
+                    <div id="crafting-result" class="slot"><div class="icon"></div><div class="count"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <div id="inventory-grid">
+            <!-- 27 слотов инвентаря (9x3) -->
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot"><div class="icon"></div><div class="count"></div></div>
+        </div>
+
+        <div id="hotbar-in-inventory">
+            <div class="slot active" data-id="0"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="1"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="2"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="3"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="4"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="5"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="6"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="7"><div class="icon"></div><div class="count"></div></div>
+            <div class="slot" data-id="8"><div class="icon"></div><div class="count"></div></div>
+        </div>
+
+    </div>
+
+    <!-- Debug Panel (F3) -->
+    <div id="debug-panel">
+        <div class="debug-column debug-left">
+            <div class="debug-line">Minecraft 1.21 (1.21/vanilla)</div>
+            <div class="debug-line" id="debug-fps-line">60 fps T: 60 vsync fancy B: 2 GPU: 5%</div>
+            <div class="debug-line">Integrated server @ 2.0/50.0 ms, 1 tx, 1 rx</div>
+            <div class="debug-line" id="debug-chunks-line">C: 0/0 (s) D: 8, pC: 000, pU: 00, aB: 04</div>
+            <div class="debug-line" id="debug-entities-line">E: 0/0, B: 0, SD: 8</div>
+            <div class="debug-line" id="debug-particles-line">P: 0. T: 1</div>
+            <div class="debug-line" id="debug-chunks-c-line">Chunks[C] W: 0, 0 E: 0,0</div>
+            <br>
+            <div class="debug-line" id="debug-xyz-line">XYZ: 0.000 / 0.00000 / 0.000</div>
+            <div class="debug-line" id="debug-block-line">Block: 0 0 0 [0 0 0]</div>
+            <div class="debug-line" id="debug-chunk-line">Chunk: 0 0 0 [0 0 in r.0.0.mca]</div>
+            <div class="debug-line" id="debug-facing-line">Facing: north (Towards negative Z) (0.0 / 0.0)</div>
+            <div class="debug-line" id="debug-light-line">Client Light: 15 (15 sky, 0 block)</div>
+            <div class="debug-line">Biome: minecraft:plains</div>
+            <div class="debug-line">Local Difficulty: 1.50 // 0.00 (Day 0)</div>
+        </div>
+        <div class="debug-column debug-right">
+            <div class="debug-line">Java: 21.0.3 64bit</div>
+            <div class="debug-line" id="debug-mem-line">Mem: 50% 1024/2048MB</div>
+            <div class="debug-line" id="debug-alloc-line">Allocation rate: 0MB/s</div>
+            <br>
+            <div class="debug-line" id="debug-cpu-line">CPU: 16x Intel(R) Core(TM) i7</div>
+            <div class="debug-line" id="debug-display-line">Display: 1920x1080 (Vendor)</div>
+            <div class="debug-line" id="debug-gpu-line">GPU NAME</div>
+            <div class="debug-line">3.2.0 NVIDIA 555.99</div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/PointerLockControls.js"></script>
+    <script src="tree.js"></script>
+    <script src="game.js"></script>
+</body>
+</html>

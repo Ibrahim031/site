@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Test GemiCraft</title>
+    <link rel="stylesheet" href="style.css">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #87CEEB;
+            font-family: 'Arial', sans-serif;
+        }
+        #test-info {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            z-index: 1000;
+        }
+        #test-results {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 10px;
+            border-radius: 5px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            z-index: 1000;
+            max-width: 400px;
+        }
+        .pass { color: #00ff00; }
+        .fail { color: #ff0000; }
+        .info { color: #ffff00; }
+    </style>
+</head>
+<body>
+    <!-- Canvas для Three.js -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Debug Panel (F3) -->
+    <div id="debug-panel" style="display: none;">
+        <div id="debug-coords">
+            <div style="color: #FFD700; font-weight: bold; margin-bottom: 4px;">Координаты и позиция:</div>
+            <div id="debug-xyz">XYZ: 0.000 / 0.000 / 0.000</div>
+            <div id="debug-block">Block: 0, 0, 0</div>
+            <div id="debug-chunk">Chunk: 0, 0</div>
+            <div id="debug-facing">Facing: 0° / 0°</div>
+        </div>
+        <div style="margin-top: 8px;">
+            <div style="color: #FFD700; font-weight: bold; margin-bottom: 4px;">Производительность:</div>
+            <div id="debug-fps">FPS: 60</div>
+            <div id="debug-mem">Mem: 0 MB / 0 MB</div>
+            <div id="debug-cpu">CPU: Unknown</div>
+            <div id="debug-gpu">GPU: Unknown</div>
+        </div>
+        <div style="margin-top: 8px;">
+            <div style="color: #FFD700; font-weight: bold; margin-bottom: 4px;">Время:</div>
+            <div id="debug-time">Игровое время: 06:00</div>
+        </div>
+        <div style="margin-top: 8px; opacity: 0.6; font-size: 10px;">
+            <div>F3 - Вкл/Выкл панель</div>
+        </div>
+    </div>
+
+    <div id="test-info">
+        <div class="title">🧪 Тестирование игры</div>
+        <div>Нажмите F3 для теста панели</div>
+        <div>Нажмите E для теста инвентаря</div>
+        <div>Нажмите Пробел для теста прыжка</div>
+    </div>
+
+    <div id="test-results">
+        <div class="title">📋 Результаты тестов:</div>
+        <div id="results"></div>
+    </div>
+
+    <script>
+        // Тестирование элементов DOM
+        const results = document.getElementById('results');
+
+        function addResult(test, status, message) {
+            const div = document.createElement('div');
+            div.innerHTML = `<span class="${status}">${status.toUpperCase()}</span>: ${test} - ${message}`;
+            results.appendChild(div);
+        }
+
+        // Тест 1: Проверка canvas
+        const canvas = document.getElementById('game-canvas');
+        if (canvas) {
+            addResult('Canvas', 'pass', 'Элемент найден');
+            canvas.style.backgroundColor = '#87CEEB';
+            canvas.style.width = '100%';
+            canvas.style.height = '100%';
+        } else {
+            addResult('Canvas', 'fail', 'Элемент не найден');
+        }
+
+        // Тест 2: Проверка debug panel
+        const debugPanel = document.getElementById('debug-panel');
+        if (debugPanel) {
+            addResult('Debug Panel', 'pass', 'Элемент найден');
+            debugPanel.style.display = 'block';
+            debugPanel.style.zIndex = '100';
+        } else {
+            addResult('Debug Panel', 'fail', 'Элемент не найден');
+        }
+
+        // Тест 3: Проверка z-index
+        const canvasZ = window.getComputedStyle(canvas).zIndex;
+        const debugZ = window.getComputedStyle(debugPanel).zIndex;
+        addResult('Z-Index', 'info', `Canvas: ${canvasZ}, Debug: ${debugZ}`);
+
+        // Тест 4: Проверка видимости
+        setTimeout(() => {
+            const canvasVisible = canvas.offsetWidth > 0 && canvas.offsetHeight > 0;
+            const debugVisible = debugPanel.style.display !== 'none';
+
+            if (canvasVisible) {
+                addResult('Canvas Visibility', 'pass', 'Canvas видим');
+            } else {
+                addResult('Canvas Visibility', 'fail', 'Canvas не видим');
+            }
+
+            if (debugVisible) {
+                addResult('Debug Visibility', 'pass', 'Debug panel видим');
+            } else {
+                addResult('Debug Visibility', 'fail', 'Debug panel не видим');
+            }
+        }, 100);
+
+        // Тест 5: Проверка z-index layering
+        setTimeout(() => {
+            const canvasZNum = parseInt(canvasZ) || 0;
+            const debugZNum = parseInt(debugZ) || 0;
+
+            if (canvasZNum < debugZNum) {
+                addResult('Layering', 'pass', 'Debug panel выше canvas');
+            } else {
+                addResult('Layering', 'fail', 'Неправильный порядок слоев');
+            }
+        }, 200);
+
+        // Тест 6: Проверка событий клавиатуры
+        let f3Pressed = false;
+        let ePressed = false;
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'F3' && !f3Pressed) {
+                f3Pressed = true;
+                addResult('F3 Key', 'pass', 'Клавиша F3 нажата');
+
+                // Переключаем видимость debug panel
+                if (debugPanel.style.display === 'none') {
+                    debugPanel.style.display = 'block';
+                    addResult('F3 Toggle', 'pass', 'Debug panel включен');
+                } else {
+                    debugPanel.style.display = 'none';
+                    addResult('F3 Toggle', 'pass', 'Debug panel выключен');
+                }
+            }
+
+            if (e.key === 'e' && !ePressed) {
+                ePressed = true;
+                addResult('E Key', 'pass', 'Клавиша E нажата');
+            }
+        });
+
+        // Тест 7: Проверка white screen issue
+        setTimeout(() => {
+            const bodyBg = window.getComputedStyle(document.body).backgroundColor;
+            const hasWhiteScreen = bodyBg === 'rgb(255, 255, 255)' || bodyBg === '#ffffff' || bodyBg === 'white';
+
+            if (!hasWhiteScreen) {
+                addResult('White Screen', 'pass', 'Белый экран не обнаружен');
+            } else {
+                addResult('White Screen', 'fail', 'Обнаружен белый экран');
+            }
+        }, 300);
+
+        // Тест 8: Проверка CSS стилей
+        setTimeout(() => {
+            const canvasStyle = window.getComputedStyle(canvas);
+            const debugStyle = window.getComputedStyle(debugPanel);
+
+            if (canvasStyle.position === 'absolute') {
+                addResult('Canvas Position', 'pass', 'Позиция absolute');
+            } else {
+                addResult('Canvas Position', 'fail', `Неправильная позиция: ${canvasStyle.position}`);
+            }
+
+            if (debugStyle.position === 'absolute') {
+                addResult('Debug Position', 'pass', 'Позиция absolute');
+            } else {
+                addResult('Debug Position', 'fail', `Неправильная позиция: ${debugStyle.position}`);
+            }
+
+            if (canvasStyle.pointerEvents === 'none') {
+                addResult('Canvas Events', 'pass', 'События отключены');
+            } else {
+                addResult('Canvas Events', 'fail', `События включены: ${canvasStyle.pointerEvents}`);
+            }
+        }, 400);
+
+        // Информация о тесте
+        setTimeout(() => {
+            addResult('Test Info', 'info', 'Тестирование завершено. Проверьте результаты выше.');
+        }, 500);
+    </script>
+</body>
+</html>

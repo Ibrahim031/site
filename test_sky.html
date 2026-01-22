@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test Sky System</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; }
+        #info {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-family: monospace;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 5px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        #controls {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            color: white;
+            font-family: monospace;
+            background: rgba(0,0,0,0.8);
+            padding: 15px;
+            border-radius: 5px;
+        }
+        button {
+            margin: 5px;
+            padding: 8px 12px;
+            cursor: pointer;
+            background: #444;
+            color: white;
+            border: none;
+            border-radius: 3px;
+            font-size: 12px;
+        }
+        button:hover { background: #666; }
+        .title { font-weight: bold; margin-bottom: 5px; color: #FFD700; }
+        .status { font-size: 12px; color: #aaa; margin-top: 5px; }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <div class="title">📊 Статус времени:</div>
+        <div>Время: <span id="timeDisplay">00:00</span></div>
+        <div>Солнце: <span id="sunIntensity">0.00</span></div>
+        <div>Луна: <span id="moonIntensity">0.00</span></div>
+        <div>Период: <span id="dayNight">Ночь</span></div>
+        <div class="status">Консоль: F12 → Console</div>
+    </div>
+    <div id="controls">
+        <div class="title">🎮 Управление:</div>
+        <button onclick="setGameTime(0)">Полночь</button>
+        <button onclick="setGameTime(6)">Рассвет</button>
+        <button onclick="setGameTime(12)">Полдень</button>
+        <button onclick="setGameTime(18)">Закат</button>
+        <button onclick="setGameTime(21)">Ночь</button>
+        <br>
+        <button onclick="changeSpeed(0.5)">Медленнее</button>
+        <button onclick="changeSpeed(1)">Нормально</button>
+        <button onclick="changeSpeed(2)">Быстрее</button>
+        <button onclick="changeSpeed(5)">Очень быстро</button>
+        <br>
+        <button onclick="togglePause()">Пауза/Продолжить</button>
+        <button onclick="verifySkySystem()">Проверка</button>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // === СИСТЕМА НЕБА ===
+        let gameTime = 0;
+        let dayDuration = 120;
+        let timeSpeed = 24 / dayDuration;
+        let isPaused = false;
+
+        let sunLight, moonLight, starsGroup, ambientLight;
+        const skyColors = {
+            night: new THREE.Color(0x0a0a1a),
+            dawn: new THREE.Color(0xFF6B35),
+            day: new THREE.Color(0x78A7FF),
+            dusk: new THREE.Color(0xFF8C42)
+        };
+
+        // Three.js setup
+        const scene = new THREE.Scene();
+        scene.background = skyColors.night;
+        scene.fog = new THREE.Fog(skyColors.night, 50, 100);
+
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 5, 10);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        // Добавим простой пол для ориентира
+        const floorGeometry = new THREE.PlaneGeometry(100, 100);
+        const floorMaterial = new THREE.MeshLambertMaterial({ color: 0x555555 });
+        const floor = new THREE.Mesh(floorGeometry, floorMaterial);
+        floor.rotation.x = -Math.PI / 2;
+        scene.add(floor);
+
+        // Добавим куб для теста освещения
+        const cubeGeometry = new THREE.BoxGeometry(2, 2, 2);
+        const cubeMaterial = new THREE.MeshLambertMaterial({ color: 0x8B4513 });
+        const cube = new THREE.Mesh(cubeGeometry, cubeMaterial);
+        cube.position.set(0, 1, 0);
+        scene.add(cube);
+
+        // === ИНИЦИАЛИЗАЦИЯ НЕБА ===
+        function initSky() {
+            // Солнце
+            const sunGeometry = new THREE.PlaneGeometry(20, 20);
+            const sunMaterial = new THREE.MeshBasicMaterial({
+                color: 0xFFD700,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 1,
+                fog: false
+            });
+            const sun = new THREE.Mesh(sunGeometry, sunMaterial);
+            sun.name = 'sun';
+            scene.add(sun);
+
+            // Луна
+            const moonGeometry = new THREE.PlaneGeometry(15, 15);
+            const moonMaterial = new THREE.MeshBasicMaterial({
+                color: 0xE0E0E0,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.9,
+                fog: false
+            });
+            const moon = new THREE.Mesh(moonGeometry, moonMaterial);
+            moon.name = 'moon';
+            scene.add(moon);
+
+            // Солнечный свет
+            sunLight = new THREE.DirectionalLight(0xFFD700, 0);
+            sunLight.position.set(100, 50, 100);
+            scene.add(sunLight);
+
+            // Лунный свет
+            moonLight = new THREE.DirectionalLight(0x6B8FFF, 0);
+            moonLight.position.set(-100, -50, -100);
+            scene.add(moonLight);
+
+            // Ambient light для блоков
+            ambientLight = new THREE.AmbientLight(0x404040, 0.2);
+            ambientLight.name = 'ambientLight';
+            scene.add(ambientLight);
+
+            // Звезды
+            starsGroup = new THREE.Group();
+            const starGeometry = new THREE.BufferGeometry();
+            const starCount = 300;
+            const positions = new Float32Array(starCount * 3);
+            const colors = new Float32Array(starCount * 3);
+
+            for (let i = 0; i < starCount; i++) {
+                const radius = 300 + Math.random() * 100;
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI;
+
+                positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+                positions[i * 3 + 1] = radius * Math.cos(phi);
+                positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+                const brightness = 0.5 + Math.random() * 0.5;
+                colors[i * 3] = brightness;
+                colors[i * 3 + 1] = brightness;
+                colors[i * 3 + 2] = brightness;
+            }
+
+            starGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            starGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+            const starMaterial = new THREE.PointsMaterial({
+                size: 2,
+                vertexColors: true,
+                transparent: true,
+                opacity: 0,
+                fog: false
+            });
+
+            const stars = new THREE.Points(starGeometry, starMaterial);
+            stars.name = 'stars';
+            starsGroup.add(stars);
+            scene.add(starsGroup);
+
+            console.log('Sky system initialized');
+        }
+
+        // === ОБНОВЛЕНИЕ НЕБА ===
+        function updateSky() {
+            if (isPaused) return;
+
+            gameTime += timeSpeed * 0.016;
+            if (gameTime >= 24) gameTime = 0;
+
+            const sun = scene.getObjectByName('sun');
+            const moon = scene.getObjectByName('moon');
+            const stars = scene.getObjectByName('stars');
+
+            // Позиции
+            const sunAngle = (gameTime / 24) * Math.PI * 2;
+            const moonAngle = ((gameTime - 12) / 24) * Math.PI * 2;
+
+            const sunRadius = 200;
+            const sunX = Math.cos(sunAngle) * sunRadius;
+            const sunY = Math.sin(sunAngle) * 100;
+            const sunZ = Math.sin(sunAngle) * sunRadius;
+
+            const moonRadius = 200;
+            const moonX = Math.cos(moonAngle) * moonRadius;
+            const moonY = Math.sin(moonAngle) * 100;
+            const moonZ = Math.sin(moonAngle) * moonRadius;
+
+            // Обновление солнца
+            if (sun) {
+                sun.position.set(sunX, sunY, sunZ);
+                sun.lookAt(0, 0, 0);
+                sun.visible = sunY > -20;
+                sun.material.opacity = Math.max(0, (sunY + 20) / 40);
+            }
+
+            // Обновление луны
+            if (moon) {
+                moon.position.set(moonX, moonY, moonZ);
+                moon.lookAt(0, 0, 0);
+                moon.visible = moonY > -20;
+                moon.material.opacity = Math.max(0, (moonY + 20) / 40);
+            }
+
+            // Освещение
+            const sunIntensity = Math.max(0, sunY / 100);
+            sunLight.intensity = sunIntensity * 0.9;
+            sunLight.position.set(sunX, sunY, sunZ);
+
+            const moonIntensity = Math.max(0, moonY / 100);
+            moonLight.intensity = moonIntensity * 0.3;
+            moonLight.position.set(moonX, moonY, moonZ);
+
+            // Цвет неба
+            let targetColor, targetFogColor;
+
+            if (gameTime < 5) {
+                targetColor = skyColors.night;
+                targetFogColor = skyColors.night;
+            } else if (gameTime < 7) {
+                const t = (gameTime - 5) / 2;
+                targetColor = new THREE.Color().lerpColors(skyColors.night, skyColors.dawn, t);
+                targetFogColor = new THREE.Color().lerpColors(skyColors.night, skyColors.dawn, t);
+            } else if (gameTime < 17) {
+                targetColor = skyColors.day;
+                targetFogColor = skyColors.day;
+            } else if (gameTime < 19) {
+                const t = (gameTime - 17) / 2;
+                targetColor = new THREE.Color().lerpColors(skyColors.day, skyColors.dusk, t);
+                targetFogColor = new THREE.Color().lerpColors(skyColors.day, skyColors.dusk, t);
+            } else {
+                const t = (gameTime - 19) / 5;
+                targetColor = new THREE.Color().lerpColors(skyColors.dusk, skyColors.night, t);
+                targetFogColor = new THREE.Color().lerpColors(skyColors.dusk, skyColors.night, t);
+            }
+
+            scene.background.lerp(targetColor, 0.05);
+            scene.fog.color.lerp(targetFogColor, 0.05);
+
+            // Звезды
+            if (stars) {
+                const isNight = sunY < 0;
+                const starOpacity = isNight ? Math.min(1, Math.abs(sunY) / 50) : 0;
+                stars.material.opacity = starOpacity;
+            }
+
+            // Ambient light для блоков
+            if (ambientLight) {
+                ambientLight.intensity = 0.2 + sunIntensity * 0.3;
+            }
+
+            // Обновление UI
+            updateUI(sunIntensity, moonIntensity);
+        }
+
+        // === ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ===
+        function setGameTime(hour) {
+            gameTime = hour % 24;
+        }
+
+        function changeSpeed(multiplier) {
+            timeSpeed = (24 / dayDuration) * multiplier;
+        }
+
+        function togglePause() {
+            isPaused = !isPaused;
+            console.log(isPaused ? 'Пауза' : 'Продолжить');
+        }
+
+        function verifySkySystem() {
+            console.log('=== ПРОВЕРКА СИСТЕМЫ НЕБА ===');
+            console.log('gameTime:', typeof gameTime !== 'undefined' ? '✅' : '❌');
+            console.log('sunLight:', typeof sunLight !== 'undefined' ? '✅' : '❌');
+            console.log('moonLight:', typeof moonLight !== 'undefined' ? '✅' : '❌');
+            console.log('initSky:', typeof initSky !== 'undefined' ? '✅' : '❌');
+            console.log('updateSky:', typeof updateSky !== 'undefined' ? '✅' : '❌');
+            console.log('getCurrentGameHour:', typeof getCurrentGameHour !== 'undefined' ? '✅' : '❌');
+            console.log('setGameTime:', typeof setGameTime !== 'undefined' ? '✅' : '❌');
+            console.log('isDayTime:', typeof isDayTime !== 'undefined' ? '✅' : '❌');
+            console.log('=== ПРОВЕРКА ЗАВЕРШЕНА ===');
+        }
+
+        function updateUI(sunIntensity, moonIntensity) {
+            const hours = Math.floor(gameTime);
+            const minutes = Math.floor((gameTime - hours) * 60);
+            const timeStr = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+
+            document.getElementById('timeDisplay').textContent = timeStr;
+            document.getElementById('sunIntensity').textContent = sunIntensity.toFixed(2);
+            document.getElementById('moonIntensity').textContent = moonIntensity.toFixed(2);
+            document.getElementById('dayNight').textContent = sunIntensity > 0 ? 'День' : 'Ночь';
+        }
+
+        // === АНИМАЦИЯ ===
+        function animate() {
+            requestAnimationFrame(animate);
+            updateSky();
+
+            // Вращение камеры для обзора
+            camera.position.x = Math.sin(Date.now() * 0.0001) * 15;
+            camera.position.z = Math.cos(Date.now() * 0.0001) * 15;
+            camera.lookAt(0, 0, 0);
+
+            renderer.render(scene, camera);
+        }
+
+        // === ЗАПУСК ===
+        initSky();
+        animate();
+
+        // Обработка изменения размера окна
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
