@@ -36,8 +36,24 @@
             <div id="menu-logo">Options</div>
             <div id="menu-buttons">
                 <div class="menu-row">
-                    <button class="mc-button">FOV: 70</button>
-                    <button class="mc-button">Music: ON</button>
+                    <div class="option-item">
+                        <div class="option-label" id="label-render-distance">Render Distance: 9x9</div>
+                        <input type="range" id="render-distance" min="2" max="24" value="9" class="mc-range">
+                    </div>
+                    <div class="option-item">
+                        <div class="option-label" id="label-fps-limit">Max FPS: 60</div>
+                        <input type="range" id="fps-limit" min="20" max="120" value="60" class="mc-range">
+                    </div>
+                </div>
+                <div class="menu-row">
+                    <button class="mc-button" id="btn-fog">Fog: ON</button>
+                    <button class="mc-button" id="btn-view-bobbing">View Bobbing: ON</button>
+                </div>
+                <div class="menu-row">
+                    <div class="option-item full-width">
+                        <div class="option-label" id="label-mouse-sensitivity">Sensitivity: 50%</div>
+                        <input type="range" id="mouse-sensitivity" min="1" max="100" value="50" class="mc-range">
+                    </div>
                 </div>
                 <button class="mc-button" id="btn-options-done">Done</button>
             </div>

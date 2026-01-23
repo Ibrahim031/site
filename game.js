@@ -314,7 +314,13 @@ function updateSky() {
 
     // Плавные переходы неба и тумана
     scene.background.lerp(targetColor, 0.03);
-    scene.fog.color.lerp(targetFogColor, 0.03);
+    if (enableFog) {
+        scene.fog.color.lerp(targetFogColor, 0.03);
+        scene.fog.near = 30;
+        scene.fog.far = 150;
+    } else {
+        scene.fog.far = 100000;
+    }
 
     // Звезды
     if (stars) {
@@ -382,6 +388,32 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+
+// Переопределение управления для настройки чувствительности
+controls.disconnect();
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+const _PI_2 = Math.PI / 2;
+function onMouseMove(e) {
+    if (!controls.isLocked) return;
+    const mx = e.movementX || 0;
+    const my = e.movementY || 0;
+    _euler.setFromQuaternion(camera.quaternion);
+    _euler.y -= mx * 0.002 * (sensitivity * 2);
+    _euler.x -= my * 0.002 * (sensitivity * 2);
+    _euler.x = Math.max(_PI_2 - controls.maxPolarAngle, Math.min(_PI_2 - controls.minPolarAngle, _euler.x));
+    camera.quaternion.setFromEuler(_euler);
+    controls.dispatchEvent({type: 'change'});
+}
+document.addEventListener('mousemove', onMouseMove);
+document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === document.body) {
+        controls.dispatchEvent({type: 'lock'});
+        controls.isLocked = true;
+    } else {
+        controls.dispatchEvent({type: 'unlock'});
+        controls.isLocked = false;
+    }
+});
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
@@ -413,6 +445,56 @@ btnOptionsDone.addEventListener('click', (e) => {
     optionsMenu.style.display = 'none';
     mainMenu.style.display = 'flex';
 });
+
+// Настройка прорисовки чанков
+const renderDistanceInput = document.getElementById('render-distance');
+if (renderDistanceInput) {
+    renderDistanceInput.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        VIEW = Math.floor(val / 2);
+        document.getElementById('label-render-distance').textContent = `Render Distance: ${val}x${val}`;
+        const cx = Math.floor(camera.position.x / CHUNK);
+        const cz = Math.floor(camera.position.z / CHUNK);
+        cleanUpChunks(cx, cz);
+    });
+}
+
+// Настройка FPS
+const fpsLimitInput = document.getElementById('fps-limit');
+if (fpsLimitInput) {
+    fpsLimitInput.addEventListener('input', (e) => {
+        fpsLimit = parseInt(e.target.value);
+        document.getElementById('label-fps-limit').textContent = `Max FPS: ${fpsLimit}`;
+    });
+}
+
+// Настройка тумана
+const btnFog = document.getElementById('btn-fog');
+if (btnFog) {
+    btnFog.addEventListener('click', () => {
+        enableFog = !enableFog;
+        btnFog.textContent = `Fog: ${enableFog ? 'ON' : 'OFF'}`;
+    });
+}
+
+// Настройка чувствительности
+const mouseSensitivityInput = document.getElementById('mouse-sensitivity');
+if (mouseSensitivityInput) {
+    mouseSensitivityInput.addEventListener('input', (e) => {
+        const val = parseInt(e.target.value);
+        sensitivity = val / 100;
+        document.getElementById('label-mouse-sensitivity').textContent = `Sensitivity: ${val}%`;
+    });
+}
+
+// Настройка View Bobbing
+const btnViewBobbing = document.getElementById('btn-view-bobbing');
+if (btnViewBobbing) {
+    btnViewBobbing.addEventListener('click', () => {
+        enableViewBobbing = !enableViewBobbing;
+        btnViewBobbing.textContent = `View Bobbing: ${enableViewBobbing ? 'ON' : 'OFF'}`;
+    });
+}
 
 controls.addEventListener('lock', () => {
     blocker.style.display = 'none';
@@ -1435,7 +1517,13 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
+let VIEW = 4; // Радиус прорисовки (VIEW * 2 + 1 = диаметр)
+let fpsLimit = 60;
+let lastFrameTime = performance.now();
+let enableFog = true;
+let sensitivity = 0.5;
+let enableViewBobbing = true;
+let bobbingTimer = 0;
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1986,6 +2074,11 @@ function damageBlockAtRay() {
 function update() {
     requestAnimationFrame(update);
 
+    const now = performance.now();
+    const delta = now - lastFrameTime;
+    if (delta < 1000 / fpsLimit) return;
+    lastFrameTime = now - (delta % (1000 / fpsLimit));
+
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
 
@@ -2072,6 +2165,12 @@ function update() {
             velY = 0;
             camera.position.y = Math.floor(camera.position.y-1.6) + 2.6;
             canJump = true;
+
+            // View Bobbing
+            if (enableViewBobbing && (move.f || move.b || move.l || move.r)) {
+                bobbingTimer += 0.15;
+                camera.position.y += Math.sin(bobbingTimer) * 0.05;
+            }
         }
         // Проверяем коллизию сверху (потолок)
         else if(isBlockAt(camera.position.x, camera.position.y+0.2, camera.position.z)) {
