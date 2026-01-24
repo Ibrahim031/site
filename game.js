@@ -382,6 +382,25 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+
+// Кастомная чувствительность мыши
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ');
+controls.disconnect(); // Отключаем стандартный обработчик
+document.addEventListener('mousemove', (event) => {
+    if (controls.isLocked) {
+        const movementX = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
+        const movementY = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
+
+        const sensMultiplier = 0.002 * mouseSensitivity;
+
+        _euler.setFromQuaternion(camera.quaternion);
+        _euler.y -= movementX * sensMultiplier;
+        _euler.x -= movementY * sensMultiplier;
+        _euler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, _euler.x));
+        camera.quaternion.setFromEuler(_euler);
+    }
+});
+
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
@@ -412,6 +431,47 @@ btnOptionsDone.addEventListener('click', (e) => {
     e.stopPropagation();
     optionsMenu.style.display = 'none';
     mainMenu.style.display = 'flex';
+});
+
+// Обработчики настроек
+const sliderRenderDistance = document.getElementById('slider-render-distance');
+const labelRenderDistance = document.getElementById('label-render-distance');
+const sliderFPSLimit = document.getElementById('slider-fps-limit');
+const labelFPSLimit = document.getElementById('label-fps-limit');
+const sliderSensitivity = document.getElementById('slider-sensitivity');
+const labelSensitivity = document.getElementById('label-sensitivity');
+const btnFog = document.getElementById('btn-fog');
+const btnViewBobbing = document.getElementById('btn-view-bobbing');
+
+sliderRenderDistance.addEventListener('input', () => {
+    renderDistance = parseInt(sliderRenderDistance.value);
+    VIEW = Math.floor(renderDistance / 2);
+    const actualD = VIEW * 2 + 1;
+    labelRenderDistance.textContent = `Render Distance: ${actualD}x${actualD}`;
+});
+
+sliderFPSLimit.addEventListener('input', () => {
+    fpsLimit = parseInt(sliderFPSLimit.value);
+    labelFPSLimit.textContent = `FPS Limit: ${fpsLimit}`;
+});
+
+sliderSensitivity.addEventListener('input', () => {
+    mouseSensitivity = parseFloat(sliderSensitivity.value);
+    labelSensitivity.textContent = `Sensitivity: ${mouseSensitivity.toFixed(1)}`;
+});
+
+btnFog.addEventListener('click', () => {
+    fogEnabled = !fogEnabled;
+    btnFog.textContent = `Fog: ${fogEnabled ? 'ON' : 'OFF'}`;
+    if (scene.fog) {
+        scene.fog.far = fogEnabled ? 150 : 1000000;
+        scene.fog.near = fogEnabled ? 30 : 1000000;
+    }
+});
+
+btnViewBobbing.addEventListener('click', () => {
+    viewBobbingEnabled = !viewBobbingEnabled;
+    btnViewBobbing.textContent = `View Bobbing: ${viewBobbingEnabled ? 'ON' : 'OFF'}`;
 });
 
 controls.addEventListener('lock', () => {
@@ -1435,7 +1495,19 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
+let VIEW = 4; // Радиус прорисовки (VIEW * 2 + 1 = диаметр в чанках)
+
+// Настройки игры
+let renderDistance = 9;
+let fpsLimit = 60;
+let fogEnabled = true;
+let mouseSensitivity = 1.0;
+let viewBobbingEnabled = true;
+
+// Состояние для FPS и анимаций
+let lastFrameTime = performance.now();
+let bobbingAmount = 0;
+let lastBobOffset = 0;
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1986,6 +2058,13 @@ function damageBlockAtRay() {
 function update() {
     requestAnimationFrame(update);
 
+    // FPS Limit
+    const now = performance.now();
+    const delta = now - lastFrameTime;
+    const interval = 1000 / fpsLimit;
+    if (delta < interval) return;
+    lastFrameTime = now - (delta % interval);
+
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
 
@@ -1993,6 +2072,9 @@ function update() {
     updateSky();
 
     if(controls.isLocked) {
+        // Убираем смещение боббинга перед физикой
+        camera.position.y -= lastBobOffset;
+
         chunkTimer++;
         if(chunkTimer > 20) {
             const cx = Math.floor(camera.position.x/CHUNK);
@@ -2080,6 +2162,16 @@ function update() {
         }
 
         if(camera.position.y < -30) { camera.position.y=20; velY=0; }
+
+        // View Bobbing
+        if (viewBobbingEnabled && isMoving && canJump) {
+            bobbingAmount += 0.15;
+            lastBobOffset = Math.sin(bobbingAmount) * 0.05;
+        } else {
+            bobbingAmount = 0;
+            lastBobOffset = 0;
+        }
+        camera.position.y += lastBobOffset;
 
         // Непрерывное ломание при зажатой кнопке
         if(isLeftMouseDown) {
