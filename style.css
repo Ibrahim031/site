@@ -220,7 +220,10 @@ body {
 #crafting-result {
     width: 60px !important;
     height: 60px !important;
-    border: 3px solid #888 !important;
+    border: 2px solid #8B8B8B !important;
+    border-bottom-color: #373737 !important;
+    border-right-color: #373737 !important;
+    background-color: rgba(0, 0, 0, 0.5) !important;
 }
 
 #inventory-grid {
@@ -232,15 +235,18 @@ body {
     border-radius: 4px;
 }
 
-#inventory .slot {
+#inventory .slot, .crafting-slot {
     width: 50px;
     height: 50px;
-    border: 2px solid #666;
-    background-color: #222;
+    border: 2px solid #8B8B8B;
+    border-bottom-color: #373737;
+    border-right-color: #373737;
+    background-color: rgba(0, 0, 0, 0.5);
     display: flex;
     align-items: center;
     justify-content: center;
     position: relative;
+    image-rendering: pixelated;
 }
 
 #inventory .slot:hover {
