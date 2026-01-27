@@ -153,9 +153,11 @@ function initSky() {
 
     // Начальное состояние неба
     scene.background = initialColor;
-    scene.fog.color = initialFogColor;
-    scene.fog.near = 30; // Ближе для более плотного тумана
-    scene.fog.far = 150; // Дальше для более плавного перехода
+    if (scene.fog) {
+        scene.fog.color = initialFogColor;
+        scene.fog.near = 30; // Ближе для более плотного тумана
+        scene.fog.far = 150; // Дальше для более плавного перехода
+    }
 
     // Устанавливаем начальное освещение на основе gameTime
     const sunAngle = (gameTime / 24) * Math.PI * 2;
@@ -314,7 +316,9 @@ function updateSky() {
 
     // Плавные переходы неба и тумана
     scene.background.lerp(targetColor, 0.03);
-    scene.fog.color.lerp(targetFogColor, 0.03);
+    if (scene.fog) {
+        scene.fog.color.lerp(targetFogColor, 0.03);
+    }
 
     // Звезды
     if (stars) {
@@ -382,12 +386,85 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+
+// Кастомная чувствительность мыши
+controls.enabled = false;
+const mouseEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+document.addEventListener('mousemove', (event) => {
+    if (controls.isLocked) {
+        const movementX = event.movementX || 0;
+        const movementY = event.movementY || 0;
+
+        mouseEuler.setFromQuaternion(camera.quaternion);
+        mouseEuler.y -= movementX * 0.002 * mouseSensitivity;
+        mouseEuler.x -= movementY * 0.002 * mouseSensitivity;
+
+        mouseEuler.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, mouseEuler.x));
+
+        camera.quaternion.setFromEuler(mouseEuler);
+    }
+});
+
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
 const btnOptionsDone = document.getElementById('btn-options-done');
 const mainMenu = document.getElementById('main-menu');
 const optionsMenu = document.getElementById('options-menu');
+
+// Настройки
+const sliderRenderDistance = document.getElementById('slider-render-distance');
+const labelRenderDistance = document.getElementById('label-render-distance');
+const sliderFPSLimit = document.getElementById('slider-fps-limit');
+const labelFPSLimit = document.getElementById('label-fps-limit');
+const btnFog = document.getElementById('btn-fog');
+const sliderSensitivity = document.getElementById('slider-sensitivity');
+const labelSensitivity = document.getElementById('label-sensitivity');
+const btnViewBobbing = document.getElementById('btn-view-bobbing');
+
+let fpsLimit = 60;
+let lastFrameTime = performance.now();
+let lastBobOffset = 0;
+let bobbingTimer = 0;
+
+sliderRenderDistance.addEventListener('input', (e) => {
+    const val = parseInt(e.target.value);
+    labelRenderDistance.textContent = `Render Distance: ${val}x${val}`;
+    VIEW = Math.floor(val / 2);
+    chunkTimer = 21; // Триггер немедленного обновления чанков
+});
+
+sliderFPSLimit.addEventListener('input', (e) => {
+    fpsLimit = parseInt(e.target.value);
+    labelFPSLimit.textContent = `FPS Limit: ${fpsLimit}`;
+});
+
+let fogEnabled = true;
+const originalFog = scene.fog;
+
+btnFog.addEventListener('click', () => {
+    fogEnabled = !fogEnabled;
+    if (fogEnabled) {
+        scene.fog = originalFog;
+        btnFog.textContent = 'Fog: ON';
+    } else {
+        scene.fog = null;
+        btnFog.textContent = 'Fog: OFF';
+    }
+});
+
+let mouseSensitivity = 1.0;
+sliderSensitivity.addEventListener('input', (e) => {
+    const val = parseInt(e.target.value);
+    labelSensitivity.textContent = `Sensitivity: ${val}%`;
+    mouseSensitivity = val / 100;
+});
+
+let bobbingEnabled = true;
+btnViewBobbing.addEventListener('click', () => {
+    bobbingEnabled = !bobbingEnabled;
+    btnViewBobbing.textContent = `View Bobbing: ${bobbingEnabled ? 'ON' : 'OFF'}`;
+});
 
 // Список фраз для сплэш-текста
 const splashes = ["Now with Three.js!", "GemiCraft!", "Better than Bedrock?", "Pixel Perfect!", "100% JS!"];
@@ -416,9 +493,11 @@ btnOptionsDone.addEventListener('click', (e) => {
 
 controls.addEventListener('lock', () => {
     blocker.style.display = 'none';
+    document.getElementById('crosshair').style.display = 'block';
 });
 controls.addEventListener('unlock', () => {
     blocker.style.display = 'flex';
+    document.getElementById('crosshair').style.display = 'none';
 });
 
 // --- ЗВУКОВОЙ ДВИЖОК (ЛОКАЛЬНЫЕ СЭМПЛЫ) ---
@@ -1435,7 +1514,7 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
+let VIEW = 4;
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1986,6 +2065,14 @@ function damageBlockAtRay() {
 function update() {
     requestAnimationFrame(update);
 
+    // FPS Limiter
+    const currentTime = performance.now();
+    const deltaTime = currentTime - lastFrameTime;
+    const interval = 1000 / fpsLimit;
+
+    if (deltaTime < interval) return;
+    lastFrameTime = currentTime - (deltaTime % interval);
+
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
 
@@ -2002,6 +2089,7 @@ function update() {
             chunkTimer = 0;
         }
 
+        camera.position.y -= lastBobOffset;
         const oldPos = camera.position.clone();
 
         // Движение
@@ -2081,6 +2169,16 @@ function update() {
 
         if(camera.position.y < -30) { camera.position.y=20; velY=0; }
 
+        // View Bobbing
+        if (bobbingEnabled && isMoving && canJump) {
+            bobbingTimer += 0.15;
+            lastBobOffset = Math.sin(bobbingTimer) * 0.05;
+        } else {
+            lastBobOffset = 0;
+            bobbingTimer = 0;
+        }
+        camera.position.y += lastBobOffset;
+
         // Непрерывное ломание при зажатой кнопке
         if(isLeftMouseDown) {
             // Проверяем, прошла ли задержка 0.1 секунды
@@ -2131,7 +2229,6 @@ function update() {
 
     // Обновляем FPS counter
     fpsCounter++;
-    const currentTime = performance.now();
     if (currentTime >= fpsLastTime + 1000) {
         fpsValue = Math.round((fpsCounter * 1000) / (currentTime - fpsLastTime));
         fpsCounter = 0;
@@ -2261,6 +2358,9 @@ document.addEventListener('keydown', e => {
         document.getElementById('debug-panel').style.display = debugPanelVisible ? 'block' : 'none';
     }
 });
+
+// Скрываем прицел по умолчанию (он появится при блокировке курсора)
+document.getElementById('crosshair').style.display = 'none';
 
 // Инициализация системы неба
 initSky();
