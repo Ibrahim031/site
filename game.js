@@ -314,7 +314,9 @@ function updateSky() {
 
     // Плавные переходы неба и тумана
     scene.background.lerp(targetColor, 0.03);
-    scene.fog.color.lerp(targetFogColor, 0.03);
+    if (scene.fog) {
+        scene.fog.color.lerp(targetFogColor, 0.03);
+    }
 
     // Звезды
     if (stars) {
@@ -382,12 +384,90 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+controls.enabled = false; // Отключаем стандартное вращение, будем использовать своё с чувствительностью
+camera.rotation.order = 'YXZ';
+
+document.addEventListener('mousemove', (event) => {
+    if (controls.isLocked) {
+        const movementX = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
+        const movementY = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
+
+        camera.rotation.y -= movementX * 0.002 * mouseSensitivity;
+        camera.rotation.x -= movementY * 0.002 * mouseSensitivity;
+        camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+    }
+});
+
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
 const btnOptionsDone = document.getElementById('btn-options-done');
 const mainMenu = document.getElementById('main-menu');
 const optionsMenu = document.getElementById('options-menu');
+
+// Настройки
+const sliderRenderDistance = document.getElementById('slider-render-distance');
+const labelRenderDistance = document.getElementById('label-render-distance');
+const sliderFpsLimit = document.getElementById('slider-fps-limit');
+const labelFpsLimit = document.getElementById('label-fps-limit');
+const sliderSensitivity = document.getElementById('slider-sensitivity');
+const labelSensitivity = document.getElementById('label-sensitivity');
+const btnFog = document.getElementById('btn-fog');
+const btnBobbing = document.getElementById('btn-bobbing');
+
+// Обработчики настроек
+if (sliderRenderDistance) {
+    sliderRenderDistance.addEventListener('input', () => {
+        labelRenderDistance.textContent = `Render Distance: ${sliderRenderDistance.value}`;
+    });
+    sliderRenderDistance.addEventListener('change', () => {
+        VIEW = Math.floor(parseInt(sliderRenderDistance.value) / 2);
+        chunkTimer = 21; // Триггер немедленного обновления чанков
+    });
+}
+
+let fogEnabled = true;
+if (btnFog) {
+    btnFog.addEventListener('click', () => {
+        fogEnabled = !fogEnabled;
+        btnFog.textContent = `Fog: ${fogEnabled ? 'ON' : 'OFF'}`;
+        if (!fogEnabled) {
+            scene.fog = null;
+        } else {
+            scene.fog = new THREE.Fog(0x87CEEB, 30, 150);
+        }
+    });
+}
+
+if (sliderFpsLimit) {
+    sliderFpsLimit.addEventListener('input', () => {
+        labelFpsLimit.textContent = `FPS Limit: ${sliderFpsLimit.value}`;
+    });
+    sliderFpsLimit.addEventListener('change', () => {
+        fpsLimit = parseInt(sliderFpsLimit.value);
+    });
+}
+
+let mouseSensitivity = 1.0;
+if (sliderSensitivity) {
+    sliderSensitivity.addEventListener('input', () => {
+        labelSensitivity.textContent = `Sensitivity: ${sliderSensitivity.value}%`;
+    });
+    sliderSensitivity.addEventListener('change', () => {
+        mouseSensitivity = parseInt(sliderSensitivity.value) / 100;
+    });
+}
+
+let bobbingEnabled = true;
+let bobbingAmount = 0;
+let lastBobOffset = 0;
+
+if (btnBobbing) {
+    btnBobbing.addEventListener('click', () => {
+        bobbingEnabled = !bobbingEnabled;
+        btnBobbing.textContent = `View Bobbing: ${bobbingEnabled ? 'ON' : 'OFF'}`;
+    });
+}
 
 // Список фраз для сплэш-текста
 const splashes = ["Now with Three.js!", "GemiCraft!", "Better than Bedrock?", "Pixel Perfect!", "100% JS!"];
@@ -1346,6 +1426,9 @@ function spawnParticles(type, x, y, z, hitNormal) {
     }
 }
 
+let fpsLimit = 60;
+let lastFrameTime = performance.now();
+
 // --- АНИМАЦИЯ ЛОМАНИЯ БЛОКОВ ---
 const damageMaterials = [];
 function createDamageTexture(level) {
@@ -1435,7 +1518,7 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
+let VIEW = 4;
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1986,6 +2069,14 @@ function damageBlockAtRay() {
 function update() {
     requestAnimationFrame(update);
 
+    const now = performance.now();
+    const delta = now - lastFrameTime;
+    const interval = 1000 / fpsLimit;
+
+    if (delta < interval) return;
+
+    lastFrameTime = now - (delta % interval);
+
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
 
@@ -2008,6 +2099,19 @@ function update() {
         const isMoving = move.f || move.b || move.l || move.r;
         if(move.f) controls.moveForward(0.12); if(move.b) controls.moveForward(-0.12);
         if(move.l) controls.moveRight(-0.12); if(move.r) controls.moveRight(0.12);
+
+        // View Bobbing
+        if (bobbingEnabled && isMoving && canJump) {
+            bobbingAmount += 0.15;
+            const bobOffset = Math.sin(bobbingAmount) * 0.1;
+            camera.position.y -= lastBobOffset;
+            camera.position.y += bobOffset;
+            lastBobOffset = bobOffset;
+        } else {
+            camera.position.y -= lastBobOffset;
+            lastBobOffset = 0;
+            bobbingAmount = 0;
+        }
 
         // Звук шагов (каждые 25 кадров, если идем по земле)
         if(isMoving && canJump) {
