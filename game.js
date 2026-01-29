@@ -4,7 +4,33 @@
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
-scene.fog = new THREE.Fog(0x87CEEB, 50, 100);
+
+// === СИСТЕМА НАСТРОЕК ===
+const settings = {
+    renderDistance: 9,
+    fpsLimit: 60,
+    fogEnabled: true,
+    sensitivity: 100,
+    viewBobbing: true
+};
+
+function loadSettings() {
+    const saved = localStorage.getItem('gemicraft_settings');
+    if (saved) {
+        try {
+            const parsed = JSON.parse(saved);
+            Object.assign(settings, parsed);
+        } catch (e) { console.warn('Failed to load settings', e); }
+    }
+}
+
+function saveSettings() {
+    localStorage.setItem('gemicraft_settings', JSON.stringify(settings));
+}
+
+loadSettings();
+
+scene.fog = settings.fogEnabled ? new THREE.Fog(0x87CEEB, 50, 100) : null;
 
 // === СИСТЕМА НЕБА ===
 let gameTime = 6; // Время в часах (0-24) - начинаем с рассвета
@@ -314,7 +340,7 @@ function updateSky() {
 
     // Плавные переходы неба и тумана
     scene.background.lerp(targetColor, 0.03);
-    scene.fog.color.lerp(targetFogColor, 0.03);
+    if (scene.fog) scene.fog.color.lerp(targetFogColor, 0.03);
 
     // Звезды
     if (stars) {
@@ -382,6 +408,36 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+
+// === КАСТОМНОЕ УПРАВЛЕНИЕ МЫШЬЮ (ЧУВСТВИТЕЛЬНОСТЬ) ===
+controls.disconnect(); // Отключаем стандартные обработчики
+
+document.addEventListener('mousemove', (event) => {
+    if (!controls.isLocked) return;
+
+    const movementX = event.movementX || 0;
+    const movementY = event.movementY || 0;
+
+    const sensMultiplier = settings.sensitivity / 100;
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y -= movementX * 0.002 * sensMultiplier;
+    camera.rotation.x -= movementY * 0.002 * sensMultiplier;
+
+    // Ограничение вертикального обзора
+    camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+});
+
+document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === document.body) {
+        controls.isLocked = true;
+        controls.dispatchEvent({ type: 'lock' });
+    } else {
+        controls.isLocked = false;
+        controls.dispatchEvent({ type: 'unlock' });
+    }
+});
+
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
@@ -412,6 +468,73 @@ btnOptionsDone.addEventListener('click', (e) => {
     e.stopPropagation();
     optionsMenu.style.display = 'none';
     mainMenu.style.display = 'flex';
+});
+
+// === UI НАСТРОЕК ===
+function updateOptionsUI() {
+    const sldRD = document.getElementById('sld-render-distance');
+    const sldFPS = document.getElementById('sld-fps-limit');
+    const sldSens = document.getElementById('sld-sensitivity');
+    const btnFog = document.getElementById('btn-fog');
+    const btnBob = document.getElementById('btn-view-bobbing');
+
+    if (sldRD) {
+        sldRD.value = settings.renderDistance;
+        document.getElementById('val-render-distance').textContent = `${settings.renderDistance}x${settings.renderDistance}`;
+    }
+    if (sldFPS) {
+        sldFPS.value = settings.fpsLimit;
+        document.getElementById('val-fps-limit').textContent = settings.fpsLimit;
+    }
+    if (sldSens) {
+        sldSens.value = settings.sensitivity;
+        document.getElementById('val-sensitivity').textContent = `${settings.sensitivity}%`;
+    }
+    if (btnFog) btnFog.textContent = `Fog: ${settings.fogEnabled ? 'ON' : 'OFF'}`;
+    if (btnBob) btnBob.textContent = `View Bobbing: ${settings.viewBobbing ? 'ON' : 'OFF'}`;
+}
+
+// Initial UI update
+updateOptionsUI();
+
+document.getElementById('sld-render-distance')?.addEventListener('input', (e) => {
+    document.getElementById('val-render-distance').textContent = `${e.target.value}x${e.target.value}`;
+});
+document.getElementById('sld-render-distance')?.addEventListener('change', (e) => {
+    settings.renderDistance = parseInt(e.target.value);
+    VIEW = Math.floor(settings.renderDistance / 2);
+    saveSettings();
+});
+
+document.getElementById('sld-fps-limit')?.addEventListener('input', (e) => {
+    document.getElementById('val-fps-limit').textContent = e.target.value;
+});
+document.getElementById('sld-fps-limit')?.addEventListener('change', (e) => {
+    settings.fpsLimit = parseInt(e.target.value);
+    saveSettings();
+});
+
+document.getElementById('sld-sensitivity')?.addEventListener('input', (e) => {
+    document.getElementById('val-sensitivity').textContent = `${e.target.value}%`;
+});
+document.getElementById('sld-sensitivity')?.addEventListener('change', (e) => {
+    settings.sensitivity = parseInt(e.target.value);
+    saveSettings();
+});
+
+document.getElementById('btn-fog')?.addEventListener('click', () => {
+    settings.fogEnabled = !settings.fogEnabled;
+    // Используем текущий цвет неба для тумана
+    const skyColor = scene.background instanceof THREE.Color ? scene.background : new THREE.Color(0x87CEEB);
+    scene.fog = settings.fogEnabled ? new THREE.Fog(skyColor, 30, 150) : null;
+    updateOptionsUI();
+    saveSettings();
+});
+
+document.getElementById('btn-view-bobbing')?.addEventListener('click', () => {
+    settings.viewBobbing = !settings.viewBobbing;
+    updateOptionsUI();
+    saveSettings();
 });
 
 controls.addEventListener('lock', () => {
@@ -1435,7 +1558,7 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
+let VIEW = Math.floor(settings.renderDistance / 2);
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1983,8 +2106,19 @@ function damageBlockAtRay() {
     }
 }
 
+let lastFrameTime = performance.now();
+let lastBobOffset = 0;
+
 function update() {
     requestAnimationFrame(update);
+
+    const currentTime = performance.now();
+    const elapsed = currentTime - lastFrameTime;
+    const fpsInterval = 1000 / settings.fpsLimit;
+
+    if (elapsed < fpsInterval) return;
+
+    lastFrameTime = currentTime - (elapsed % fpsInterval);
 
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
@@ -1993,6 +2127,10 @@ function update() {
     updateSky();
 
     if(controls.isLocked) {
+        // Убираем предыдущее смещение покачивания перед расчетами
+        camera.position.y -= lastBobOffset;
+        lastBobOffset = 0;
+
         chunkTimer++;
         if(chunkTimer > 20) {
             const cx = Math.floor(camera.position.x/CHUNK);
@@ -2081,6 +2219,13 @@ function update() {
 
         if(camera.position.y < -30) { camera.position.y=20; velY=0; }
 
+        // Применяем View Bobbing
+        if (settings.viewBobbing && isMoving && canJump) {
+            const time = performance.now() * 0.008;
+            lastBobOffset = Math.sin(time) * 0.05;
+            camera.position.y += lastBobOffset;
+        }
+
         // Непрерывное ломание при зажатой кнопке
         if(isLeftMouseDown) {
             // Проверяем, прошла ли задержка 0.1 секунды
@@ -2131,7 +2276,7 @@ function update() {
 
     // Обновляем FPS counter
     fpsCounter++;
-    const currentTime = performance.now();
+    // Reuse currentTime from top of function
     if (currentTime >= fpsLastTime + 1000) {
         fpsValue = Math.round((fpsCounter * 1000) / (currentTime - fpsLastTime));
         fpsCounter = 0;

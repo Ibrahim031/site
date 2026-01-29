@@ -392,3 +392,61 @@ body {
     color: #fff;
     text-shadow: 1px 1px 0px #000;
 }
+/* Minecraft Sliders */
+.mc-slider-container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: rgba(0, 0, 0, 0.3);
+    padding: 5px 10px;
+    border: 2px solid #000;
+    box-sizing: border-box;
+}
+
+.mc-slider-container label {
+    font-family: 'Courier New', monospace;
+    font-size: 14px;
+    color: #e0e0e0;
+    margin-bottom: 4px;
+    text-shadow: 1px 1px 0px #000;
+    white-space: nowrap;
+}
+
+input[type=range].mc-slider {
+    -webkit-appearance: none;
+    width: 100%;
+    background: transparent;
+}
+
+input[type=range].mc-slider:focus {
+    outline: none;
+}
+
+/* Track */
+input[type=range].mc-slider::-webkit-slider-runnable-track {
+    width: 100%;
+    height: 8px;
+    cursor: pointer;
+    background: #000;
+    border: 1px solid #555;
+}
+
+/* Handle */
+input[type=range].mc-slider::-webkit-slider-thumb {
+    height: 24px;
+    width: 12px;
+    background: #666;
+    border: 2px solid #000;
+    border-top-color: #aaa;
+    border-left-color: #aaa;
+    cursor: pointer;
+    -webkit-appearance: none;
+    margin-top: -10px;
+}
+
+input[type=range].mc-slider:hover::-webkit-slider-thumb {
+    background: #7c85cc;
+    border-top-color: #aeb4e8;
+    border-left-color: #aeb4e8;
+}
