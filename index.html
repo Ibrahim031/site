@@ -36,10 +36,26 @@
             <div id="menu-logo">Options</div>
             <div id="menu-buttons">
                 <div class="menu-row">
-                    <button class="mc-button">FOV: 70</button>
-                    <button class="mc-button">Music: ON</button>
+                    <div class="mc-slider-container">
+                        <div class="mc-label" id="label-render-distance">Render Distance: 9x9</div>
+                        <input type="range" min="2" max="24" value="9" class="mc-slider" id="slider-render-distance">
+                    </div>
+                    <div class="mc-slider-container">
+                        <div class="mc-label" id="label-fps-limit">Max FPS: 60</div>
+                        <input type="range" min="20" max="120" value="60" class="mc-slider" id="slider-fps-limit">
+                    </div>
                 </div>
-                <button class="mc-button" id="btn-options-done">Done</button>
+                <div class="menu-row">
+                    <div class="mc-slider-container">
+                        <div class="mc-label" id="label-sensitivity">Sensitivity: 100%</div>
+                        <input type="range" min="10" max="200" value="100" class="mc-slider" id="slider-sensitivity">
+                    </div>
+                    <button class="mc-button" id="btn-fog-toggle">Fog: ON</button>
+                </div>
+                <div class="menu-row">
+                    <button class="mc-button" id="btn-bobbing-toggle">View Bobbing: ON</button>
+                    <button class="mc-button" id="btn-options-done">Done</button>
+                </div>
             </div>
         </div>
     </div>
