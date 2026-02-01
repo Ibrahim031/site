@@ -381,6 +381,74 @@ body {
     background: #444;
 }
 
+/* Стили для ползунков в стиле Minecraft */
+.mc-slider-container {
+    width: 100%;
+    height: 40px;
+    background: #444; /* Фон как у неактивной кнопки */
+    border: 2px solid #000;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+
+.mc-label {
+    pointer-events: none;
+    z-index: 2;
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
+    color: #e0e0e0;
+    text-shadow: 1px 1px 0px #000;
+}
+
+input[type=range].mc-slider {
+    -webkit-appearance: none;
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    margin: 0;
+    cursor: pointer;
+    z-index: 1;
+}
+
+input[type=range].mc-slider:focus {
+    outline: none;
+}
+
+/* Стили для ползунка (ручки) */
+input[type=range].mc-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 36px;
+    width: 12px;
+    background: #666;
+    border: 2px solid #000;
+    border-top-color: #aaa;
+    border-left-color: #aaa;
+    cursor: pointer;
+}
+
+input[type=range].mc-slider:hover::-webkit-slider-thumb {
+    background: #7c85cc;
+    border-top-color: #aeb4e8;
+    border-left-color: #aeb4e8;
+}
+
+input[type=range].mc-slider::-moz-range-thumb {
+    height: 36px;
+    width: 12px;
+    background: #666;
+    border: 2px solid #000;
+    border-top-color: #aaa;
+    border-left-color: #aaa;
+    cursor: pointer;
+}
+
 #menu-footer {
     position: absolute;
     bottom: 5px;
