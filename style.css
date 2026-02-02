@@ -345,9 +345,62 @@ body {
     width: 400px;
 }
 
+#options-menu #menu-buttons {
+    width: 620px;
+}
+
 .menu-row {
     display: flex;
     gap: 12px;
+    width: 100%;
+}
+
+/* Стили для ползунков (Sliders) */
+.mc-slider-container {
+    width: 100%;
+    position: relative;
+    height: 40px;
+}
+
+.mc-slider-container label {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 2;
+    color: #e0e0e0;
+    font-family: 'Courier New', monospace;
+    font-size: 16px;
+    text-shadow: 1px 1px 0px #000;
+}
+
+input[type=range].mc-slider {
+    -webkit-appearance: none;
+    width: 100%;
+    height: 100%;
+    background: #444;
+    border: 2px solid #000;
+    box-sizing: border-box;
+}
+
+input[type=range].mc-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    height: 36px; /* Чуть меньше высоты контейнера из-за рамок */
+    width: 16px;
+    background: #666;
+    border: 2px solid #000;
+    border-top-color: #aaa;
+    border-left-color: #aaa;
+    cursor: pointer;
+}
+
+input[type=range].mc-slider:hover::-webkit-slider-thumb {
+    background: #7c85cc;
+    border-top-color: #aeb4e8;
+    border-left-color: #aeb4e8;
 }
 
 .mc-button {
