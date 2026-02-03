@@ -197,6 +197,16 @@ body {
     gap: 5px;
 }
 
+.crafting-slot {
+    background: rgba(0, 0, 0, 0.5) !important;
+    border: 2px solid #555 !important;
+}
+
+.crafting-slot:hover {
+    background: rgba(255, 255, 255, 0.1) !important;
+    border-color: #888 !important;
+}
+
 .grid-2x2 {
     grid-template-columns: repeat(2, 50px);
 }
