@@ -623,23 +623,29 @@ function getItemMaxStackSize(type) {
 // === СИСТЕМА КРАФТА ===
 const CRAFTING_RECIPES = [
     {
-        input: [3], // Бревно -> Доски
+        input: [3], // Wood -> Planks
         output: { type: 5, count: 4 },
         isShaped: false
     },
     {
-        input: [5, 5], // 2 Доски -> Палки (в любом месте)
+        input: [5, 5], // 2 Planks -> Sticks
         output: { type: 7, count: 4 },
         isShaped: false
     },
     {
-        input: [5, 5, 5, 5], // 4 Доски (2x2) -> Верстак
+        input: [
+            [5, 5],
+            [5, 5]
+        ], // 2x2 Planks -> Workbench
         output: { type: 8, count: 1 },
         isShaped: true
     },
-    // Рецепт для 3x3 (Кирка) - будет работать, если передать 9 ячеек
     {
-        input: [5, 5, 5, null, 7, null, null, 7, null],
+        input: [
+            [5, 5, 5],
+            [null, 7, null],
+            [null, 7, null]
+        ], // Wooden Pickaxe
         output: { type: 9, count: 1 },
         isShaped: true
     }
@@ -649,34 +655,75 @@ let craftingSlots = Array(9).fill(null).map(() => ({ type: null, count: 0 }));
 let craftingResult = { type: null, count: 0 };
 
 function checkCrafting(gridItems) {
-    // gridItems - массив ID предметов (числа или null)
+    const size = Math.sqrt(gridItems.length);
+    const grid = [];
+    for (let i = 0; i < size; i++) {
+        grid.push(gridItems.slice(i * size, (i + 1) * size).map(item => item === null ? null : Number(item)));
+    }
+
     for (const recipe of CRAFTING_RECIPES) {
         if (recipe.isShaped) {
-            if (gridItems.length !== recipe.input.length) continue;
-            let match = true;
-            for (let i = 0; i < gridItems.length; i++) {
-                const item = gridItems[i] === null ? null : Number(gridItems[i]);
-                if (item !== recipe.input[i]) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return recipe.output;
+            if (matchShaped(grid, recipe.input)) return recipe.output;
         } else {
-            const recipeInput = [...recipe.input].sort();
-            const currentInput = gridItems.filter(x => x !== null).map(Number).sort();
-            if (recipeInput.length !== currentInput.length) continue;
-            let match = true;
-            for (let i = 0; i < recipeInput.length; i++) {
-                if (recipeInput[i] !== currentInput[i]) {
-                    match = false;
-                    break;
-                }
-            }
-            if (match) return recipe.output;
+            if (matchShapeless(gridItems, recipe.input)) return recipe.output;
         }
     }
     return null;
+}
+
+function matchShaped(grid, pattern) {
+    const gridRows = grid.length;
+    const gridCols = grid[0].length;
+    const recipeRows = pattern.length;
+    const recipeCols = pattern[0].length;
+
+    if (recipeRows > gridRows || recipeCols > gridCols) return false;
+
+    for (let rowOffset = 0; rowOffset <= gridRows - recipeRows; rowOffset++) {
+        for (let colOffset = 0; colOffset <= gridCols - recipeCols; colOffset++) {
+            let match = true;
+            for (let r = 0; r < recipeRows; r++) {
+                for (let c = 0; c < recipeCols; c++) {
+                    const gridItem = grid[rowOffset + r][colOffset + c];
+                    const recipeItem = pattern[r][c];
+                    if (gridItem !== recipeItem) {
+                        match = false;
+                        break;
+                    }
+                }
+                if (!match) break;
+            }
+
+            if (match) {
+                let othersEmpty = true;
+                for (let r = 0; r < gridRows; r++) {
+                    for (let c = 0; c < gridCols; c++) {
+                        if (r < rowOffset || r >= rowOffset + recipeRows || c < colOffset || c >= colOffset + recipeCols) {
+                            if (grid[r][c] !== null) {
+                                othersEmpty = false;
+                                break;
+                            }
+                        }
+                    }
+                    if (!othersEmpty) break;
+                }
+                if (othersEmpty) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function matchShapeless(gridItems, input) {
+    const currentInput = gridItems.filter(x => x !== null).map(Number).sort();
+    const recipeInput = [...input].sort();
+    if (currentInput.length !== recipeInput.length) return false;
+    for (let i = 0; i < currentInput.length; i++) {
+        if (currentInput[i] !== recipeInput[i]) {
+            return false;
+        }
+    }
+    return true;
 }
 
 function initCraftingUI() {
@@ -1769,73 +1816,89 @@ document.addEventListener('mousemove', e => {
     }
 });
 
-document.addEventListener('click', e => {
+document.addEventListener('mousedown', e => {
+    if (!inventoryOpen) return;
     const slot = e.target.closest('.slot');
-    if (!slot) return;
+    if (!slot || slot.id === 'crafting-result') return;
 
-    // Клик на результат крафта
-    if (slot.id === 'crafting-result') {
-        onCraftResultClick();
-        return;
+    const slotInfo = getSlotInfo(slot);
+    if (!slotInfo) return;
+
+    const item = slotInfo.type === 'inventory' ? inventory.slots[slotInfo.index] : craftingSlots[slotInfo.index];
+    if (item && item.type !== null) {
+        draggedSlotInfo = { ...slotInfo, element: slot };
+        slot.style.opacity = '0.5';
+
+        const floatingIcon = floatingItem.querySelector('.icon');
+        const floatingCount = floatingItem.querySelector('.count');
+        const tex = createTexture(BLOCK_TEXTURE_NAMES[item.type]);
+        floatingIcon.style.backgroundImage = `url(${tex.image.toDataURL()})`;
+        floatingCount.textContent = item.count > 1 ? item.count : '';
+        floatingItem.style.display = 'block';
+    }
+});
+
+document.addEventListener('mouseup', e => {
+    if (!inventoryOpen && !draggedSlotInfo) return;
+    const slot = e.target.closest('.slot');
+
+    if (slot && slot.id === 'crafting-result') {
+        if (!draggedSlotInfo) {
+            onCraftResultClick();
+        }
+    } else if (draggedSlotInfo) {
+        if (slot) {
+            const slotInfo = getSlotInfo(slot);
+            if (slotInfo) {
+                let fromItem = draggedSlotInfo.type === 'inventory' ? inventory.slots[draggedSlotInfo.index] : craftingSlots[draggedSlotInfo.index];
+                let toItem = slotInfo.type === 'inventory' ? inventory.slots[slotInfo.index] : craftingSlots[slotInfo.index];
+
+                if (fromItem.type === toItem.type && fromItem.type !== null) {
+                    const maxStack = getItemMaxStackSize(fromItem.type);
+                    const canAdd = maxStack - toItem.count;
+                    const toAdd = Math.min(canAdd, fromItem.count);
+                    toItem.count += toAdd;
+                    fromItem.count -= toAdd;
+                    if (fromItem.count <= 0) {
+                        fromItem.type = null;
+                        fromItem.count = 0;
+                    }
+                } else {
+                    const temp = { type: fromItem.type, count: fromItem.count };
+                    fromItem.type = toItem.type;
+                    fromItem.count = toItem.count;
+                    toItem.type = temp.type;
+                    toItem.count = temp.count;
+                }
+            }
+        }
+
+        if (draggedSlotInfo.element) draggedSlotInfo.element.style.opacity = '1';
+        draggedSlotInfo = null;
+        floatingItem.style.display = 'none';
+        updateCrafting();
+        updateInventoryUI();
+    }
+});
+
+function getSlotInfo(slot) {
+    if (slot.classList.contains('crafting-slot')) {
+        return { type: 'crafting', index: parseInt(slot.dataset.index) };
     }
 
     const grid = document.getElementById('inventory-grid');
     const hotbarInInv = document.getElementById('hotbar-in-inventory');
     const visibleHotbar = document.getElementById('hotbar');
-    const craftingGrid = document.getElementById('crafting-grid');
 
-    const clickedInInventoryGrid = grid && grid.contains(slot);
-    const clickedInHotbarInInv = hotbarInInv && hotbarInInv.contains(slot);
-    const clickedInVisibleHotbar = visibleHotbar && visibleHotbar.contains(slot);
-    const clickedInCrafting = craftingGrid && craftingGrid.contains(slot);
-
-    if (!inventoryOpen && !clickedInVisibleHotbar) return;
-
-    let slotInfo = null;
-    if (clickedInInventoryGrid) {
-        slotInfo = { type: 'inventory', index: Array.from(grid.querySelectorAll('.slot')).indexOf(slot) };
-    } else if (clickedInHotbarInInv) {
-        slotInfo = { type: 'inventory', index: 27 + Array.from(hotbarInInv.querySelectorAll('.slot')).indexOf(slot) };
-    } else if (clickedInVisibleHotbar) {
-        slotInfo = { type: 'inventory', index: 27 + Array.from(visibleHotbar.querySelectorAll('.slot')).indexOf(slot) };
-    } else if (clickedInCrafting) {
-        slotInfo = { type: 'crafting', index: parseInt(slot.dataset.index) };
+    if (grid && grid.contains(slot)) {
+        return { type: 'inventory', index: Array.from(grid.querySelectorAll('.slot')).indexOf(slot) };
+    } else if (hotbarInInv && hotbarInInv.contains(slot)) {
+        return { type: 'inventory', index: 27 + Array.from(hotbarInInv.querySelectorAll('.slot')).indexOf(slot) };
+    } else if (visibleHotbar && visibleHotbar.contains(slot)) {
+        return { type: 'inventory', index: 27 + Array.from(visibleHotbar.querySelectorAll('.slot')).indexOf(slot) };
     }
-
-    if (!slotInfo) return;
-
-    if (draggedSlotInfo === null) {
-        // Начало перетаскивания (только если в слоте что-то есть)
-        const item = slotInfo.type === 'inventory' ? inventory.slots[slotInfo.index] : craftingSlots[slotInfo.index];
-        if (item && item.type !== null) {
-            draggedSlotInfo = slotInfo;
-            slot.style.opacity = '0.5';
-        }
-    } else {
-        // Конец перетаскивания - обмен
-        let fromItem, toItem;
-
-        if (draggedSlotInfo.type === 'inventory') fromItem = inventory.slots[draggedSlotInfo.index];
-        else fromItem = craftingSlots[draggedSlotInfo.index];
-
-        if (slotInfo.type === 'inventory') toItem = inventory.slots[slotInfo.index];
-        else toItem = craftingSlots[slotInfo.index];
-
-        // Обмен данными
-        const temp = { ...fromItem };
-        fromItem.type = toItem.type;
-        fromItem.count = toItem.count;
-        toItem.type = temp.type;
-        toItem.count = temp.count;
-
-        // Сброс стиля
-        document.querySelectorAll('.slot').forEach(s => s.style.opacity = '1');
-
-        draggedSlotInfo = null;
-        updateCrafting();
-        updateInventoryUI();
-    }
-});
+    return null;
+}
 
 document.addEventListener('keydown', e => {
     if (e.code === 'KeyW') move.f=1; if (e.code === 'KeyS') move.b=1;
