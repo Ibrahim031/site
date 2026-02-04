@@ -2,6 +2,86 @@
 // Функция spawnTree из tree.js
 // (функция должна быть доступна глобально из tree.js)
 
+// === НАСТРОЙКИ ИГРЫ ===
+let renderDistance = 9;
+let fpsLimit = 60;
+let mouseSensitivity = 1.0;
+let fogEnabled = true;
+let bobbingEnabled = true;
+
+function saveSettings() {
+    const settings = {
+        renderDistance,
+        fpsLimit,
+        mouseSensitivity,
+        fogEnabled,
+        bobbingEnabled
+    };
+    localStorage.setItem('gemicraft_settings', JSON.stringify(settings));
+}
+
+function loadSettings() {
+    const saved = localStorage.getItem('gemicraft_settings');
+    if (saved) {
+        try {
+            const settings = JSON.parse(saved);
+            renderDistance = settings.renderDistance !== undefined ? settings.renderDistance : 9;
+            fpsLimit = settings.fpsLimit !== undefined ? settings.fpsLimit : 60;
+            mouseSensitivity = settings.mouseSensitivity !== undefined ? settings.mouseSensitivity : 1.0;
+            fogEnabled = settings.fogEnabled !== undefined ? settings.fogEnabled : true;
+            bobbingEnabled = settings.bobbingEnabled !== undefined ? settings.bobbingEnabled : true;
+        } catch (e) {
+            console.error('Failed to load settings', e);
+        }
+    }
+}
+
+function applySettings() {
+    // 1. Render Distance
+    VIEW = Math.floor(renderDistance / 2);
+    const sliderRD = document.getElementById('slider-render-distance');
+    const labelRD = document.getElementById('label-render-distance');
+    if (sliderRD) sliderRD.value = renderDistance;
+    if (labelRD) labelRD.textContent = `Render Distance: ${renderDistance}x${renderDistance}`;
+    chunkTimer = 20; // Force chunk update check
+
+    // 2. FPS Limit
+    const sliderFPS = document.getElementById('slider-fps-limit');
+    const labelFPS = document.getElementById('label-fps-limit');
+    if (sliderFPS) sliderFPS.value = fpsLimit;
+    if (labelFPS) labelFPS.textContent = `Max FPS: ${fpsLimit}`;
+
+    // 3. Fog
+    const btnFog = document.getElementById('btn-fog-toggle');
+    if (btnFog) {
+        if (fogEnabled) {
+            btnFog.textContent = 'Fog: ON';
+            if (scene.fog) {
+                scene.fog.near = 30;
+                scene.fog.far = 150;
+            }
+        } else {
+            btnFog.textContent = 'Fog: OFF';
+            if (scene.fog) {
+                scene.fog.near = 10000;
+                scene.fog.far = 100000;
+            }
+        }
+    }
+
+    // 4. Sensitivity
+    const sliderSens = document.getElementById('slider-sensitivity');
+    const labelSens = document.getElementById('label-sensitivity');
+    if (sliderSens) sliderSens.value = Math.round(mouseSensitivity * 100);
+    if (labelSens) labelSens.textContent = `Sensitivity: ${Math.round(mouseSensitivity * 100)}%`;
+
+    // 5. View Bobbing
+    const btnBobbing = document.getElementById('btn-bobbing-toggle');
+    if (btnBobbing) {
+        btnBobbing.textContent = `View Bobbing: ${bobbingEnabled ? 'ON' : 'OFF'}`;
+    }
+}
+
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 scene.fog = new THREE.Fog(0x87CEEB, 50, 100);
@@ -363,6 +443,7 @@ function getMoonIntensity() {
 
 // ОПТИМИЗАЦИЯ: Отключаем сглаживание для FPS и пиксельного стиля
 const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.rotation.order = 'YXZ';
 let canvas = document.getElementById('game-canvas');
 if (!canvas) {
     canvas = document.createElement('canvas');
@@ -382,6 +463,21 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+controls.enabled = false; // Отключаем стандартный поворот
+
+// Кастомный поворот мыши с учетом чувствительности
+document.addEventListener('mousemove', (e) => {
+    if (controls.isLocked) {
+        const movementX = e.movementX || e.mozMovementX || e.webkitMovementX || 0;
+        const movementY = e.movementY || e.mozMovementY || e.webkitMovementY || 0;
+
+        camera.rotation.y -= movementX * 0.002 * mouseSensitivity;
+        camera.rotation.x -= movementY * 0.002 * mouseSensitivity;
+
+        // Ограничение поворота по вертикали
+        camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+    }
+});
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
@@ -413,6 +509,63 @@ btnOptionsDone.addEventListener('click', (e) => {
     optionsMenu.style.display = 'none';
     mainMenu.style.display = 'flex';
 });
+
+// Настройка Render Distance
+const sliderRD = document.getElementById('slider-render-distance');
+if (sliderRD) {
+    sliderRD.addEventListener('input', (e) => {
+        renderDistance = parseInt(e.target.value);
+        document.getElementById('label-render-distance').textContent = `Render Distance: ${renderDistance}x${renderDistance}`;
+    });
+    sliderRD.addEventListener('change', () => {
+        applySettings();
+        saveSettings();
+    });
+}
+
+// Настройка FPS Limit
+const sliderFPS = document.getElementById('slider-fps-limit');
+if (sliderFPS) {
+    sliderFPS.addEventListener('input', (e) => {
+        fpsLimit = parseInt(e.target.value);
+        document.getElementById('label-fps-limit').textContent = `Max FPS: ${fpsLimit}`;
+    });
+    sliderFPS.addEventListener('change', () => {
+        saveSettings();
+    });
+}
+
+// Настройка Fog
+const btnFog = document.getElementById('btn-fog-toggle');
+if (btnFog) {
+    btnFog.addEventListener('click', () => {
+        fogEnabled = !fogEnabled;
+        applySettings();
+        saveSettings();
+    });
+}
+
+// Настройка Sensitivity
+const sliderSens = document.getElementById('slider-sensitivity');
+if (sliderSens) {
+    sliderSens.addEventListener('input', (e) => {
+        mouseSensitivity = parseInt(e.target.value) / 100;
+        document.getElementById('label-sensitivity').textContent = `Sensitivity: ${Math.round(mouseSensitivity * 100)}%`;
+    });
+    sliderSens.addEventListener('change', () => {
+        saveSettings();
+    });
+}
+
+// Настройка View Bobbing
+const btnBobbing = document.getElementById('btn-bobbing-toggle');
+if (btnBobbing) {
+    btnBobbing.addEventListener('click', () => {
+        bobbingEnabled = !bobbingEnabled;
+        applySettings();
+        saveSettings();
+    });
+}
 
 controls.addEventListener('lock', () => {
     blocker.style.display = 'none';
@@ -1435,7 +1588,7 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
+let VIEW = 3;
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1983,8 +2136,18 @@ function damageBlockAtRay() {
     }
 }
 
-function update() {
+let lastFrameTime = performance.now();
+let bobOffset = 0;
+let lastBobOffset = 0;
+
+function update(currentTime) {
     requestAnimationFrame(update);
+
+    // FPS Limiting
+    const delta = currentTime - lastFrameTime;
+    const interval = 1000 / fpsLimit;
+    if (delta < interval) return;
+    lastFrameTime = currentTime - (delta % interval);
 
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
@@ -1993,6 +2156,9 @@ function update() {
     updateSky();
 
     if(controls.isLocked) {
+        // Убираем смещение боббинга перед физикой
+        camera.position.y -= lastBobOffset;
+
         chunkTimer++;
         if(chunkTimer > 20) {
             const cx = Math.floor(camera.position.x/CHUNK);
@@ -2081,6 +2247,15 @@ function update() {
 
         if(camera.position.y < -30) { camera.position.y=20; velY=0; }
 
+        // View Bobbing
+        if (bobbingEnabled && isMoving && canJump) {
+            bobOffset = Math.sin(performance.now() * 0.01) * 0.1;
+        } else {
+            bobOffset = 0;
+        }
+        camera.position.y += bobOffset;
+        lastBobOffset = bobOffset;
+
         // Непрерывное ломание при зажатой кнопке
         if(isLeftMouseDown) {
             // Проверяем, прошла ли задержка 0.1 секунды
@@ -2131,7 +2306,6 @@ function update() {
 
     // Обновляем FPS counter
     fpsCounter++;
-    const currentTime = performance.now();
     if (currentTime >= fpsLastTime + 1000) {
         fpsValue = Math.round((fpsCounter * 1000) / (currentTime - fpsLastTime));
         fpsCounter = 0;
@@ -2284,6 +2458,10 @@ function findSafeSpawnPosition(x, z) {
     // Если не нашли безопасное место, возвращаем позицию по умолчанию над землей
     return { x: x, y: 20, z: z };
 }
+
+// Инициализация настроек
+loadSettings();
+applySettings();
 
 // Генерируем чанк перед спавном
 genChunk(0, 0);
