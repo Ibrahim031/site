@@ -6,6 +6,58 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x000000);
 scene.fog = new THREE.Fog(0x87CEEB, 50, 100);
 
+// === СИСТЕМА НАСТРОЕК ===
+let renderDistance = 9;
+let fpsLimit = 60;
+let fogEnabled = true;
+let sensitivity = 1.0;
+let viewBobbingEnabled = true;
+let bobTimer = 0;
+let lastBobOffset = 0;
+let VIEW = 4; // Will be updated by applySettings
+let chunkTimer = 0;
+
+function loadSettings() {
+    const saved = localStorage.getItem('gemicraft_settings');
+    if (saved) {
+        try {
+            const settings = JSON.parse(saved);
+            if (settings.renderDistance) renderDistance = settings.renderDistance;
+            if (settings.fpsLimit) fpsLimit = settings.fpsLimit;
+            if (settings.fogEnabled !== undefined) fogEnabled = settings.fogEnabled;
+            if (settings.sensitivity) sensitivity = settings.sensitivity;
+            if (settings.viewBobbingEnabled !== undefined) viewBobbingEnabled = settings.viewBobbingEnabled;
+        } catch (e) { console.error("Failed to load settings", e); }
+    }
+}
+
+function saveSettings() {
+    const settings = {
+        renderDistance,
+        fpsLimit,
+        fogEnabled,
+        sensitivity,
+        viewBobbingEnabled
+    };
+    localStorage.setItem('gemicraft_settings', JSON.stringify(settings));
+}
+
+function applySettings() {
+    VIEW = Math.floor(renderDistance / 2);
+    if (scene.fog) {
+        if (fogEnabled) {
+            scene.fog.near = 30;
+            scene.fog.far = 150;
+        } else {
+            scene.fog.near = 10000;
+            scene.fog.far = 100000;
+        }
+    }
+}
+
+loadSettings();
+applySettings();
+
 // === СИСТЕМА НЕБА ===
 let gameTime = 6; // Время в часах (0-24) - начинаем с рассвета
 const dayDuration = 120; // Длительность суток в секундах
@@ -382,6 +434,31 @@ renderer.shadowMap.autoUpdate = true; // Автоматическое обнов
 renderer.shadowMap.needsUpdate = true; // Нужно обновление теней
 
 const controls = new THREE.PointerLockControls(camera, document.body);
+controls.disconnect(); // Disable default rotation handling to use custom sensitivity
+
+// Custom rotation handling with sensitivity
+document.addEventListener('mousemove', (event) => {
+    if (controls.isLocked) {
+        const movementX = event.movementX || 0;
+        const movementY = event.movementY || 0;
+
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y -= movementX * 0.002 * sensitivity;
+        camera.rotation.x -= movementY * 0.002 * sensitivity;
+        camera.rotation.x = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, camera.rotation.x));
+    }
+});
+
+// We still need to handle pointer lock state because we called disconnect()
+document.addEventListener('pointerlockchange', () => {
+    controls.isLocked = document.pointerLockElement === document.body;
+    if (controls.isLocked) {
+        controls.dispatchEvent({ type: 'lock' });
+    } else {
+        controls.dispatchEvent({ type: 'unlock' });
+    }
+});
+
 const blocker = document.getElementById('blocker');
 const btnPlay = document.getElementById('btn-play');
 const btnOptions = document.getElementById('btn-options');
@@ -402,8 +479,85 @@ btnPlay.addEventListener('click', (e) => {
 });
 
 // Логика меню настроек
+// Настройка элементов UI
+const sliderRenderDist = document.getElementById('slider-render-distance');
+const labelRenderDist = document.getElementById('label-render-distance');
+const sliderFPS = document.getElementById('slider-fps-limit');
+const labelFPS = document.getElementById('label-fps-limit');
+const btnFog = document.getElementById('btn-fog-toggle');
+const sliderSensitivity = document.getElementById('slider-sensitivity');
+const labelSensitivity = document.getElementById('label-sensitivity');
+const btnBobbing = document.getElementById('btn-bobbing-toggle');
+
+function updateUIFromSettings() {
+    if (sliderRenderDist) {
+        sliderRenderDist.value = renderDistance;
+        labelRenderDist.textContent = `Render Distance: ${renderDistance}x${renderDistance}`;
+    }
+    if (sliderFPS) {
+        sliderFPS.value = fpsLimit;
+        labelFPS.textContent = `FPS Limit: ${fpsLimit}`;
+    }
+    if (btnFog) {
+        btnFog.textContent = `Fog: ${fogEnabled ? 'ON' : 'OFF'}`;
+    }
+    if (sliderSensitivity) {
+        sliderSensitivity.value = sensitivity * 100;
+        labelSensitivity.textContent = `Sensitivity: ${Math.round(sensitivity * 100)}%`;
+    }
+    if (btnBobbing) {
+        btnBobbing.textContent = `View Bobbing: ${viewBobbingEnabled ? 'ON' : 'OFF'}`;
+    }
+}
+
+if (sliderRenderDist) {
+    sliderRenderDist.addEventListener('input', () => {
+        renderDistance = parseInt(sliderRenderDist.value);
+        labelRenderDist.textContent = `Render Distance: ${renderDistance}x${renderDistance}`;
+        applySettings();
+        saveSettings();
+        chunkTimer = 21; // Force immediate chunk update
+    });
+}
+
+if (sliderFPS) {
+    sliderFPS.addEventListener('input', () => {
+        fpsLimit = parseInt(sliderFPS.value);
+        labelFPS.textContent = `FPS Limit: ${fpsLimit}`;
+        saveSettings();
+    });
+}
+
+if (btnFog) {
+    btnFog.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fogEnabled = !fogEnabled;
+        btnFog.textContent = `Fog: ${fogEnabled ? 'ON' : 'OFF'}`;
+        applySettings();
+        saveSettings();
+    });
+}
+
+if (sliderSensitivity) {
+    sliderSensitivity.addEventListener('input', () => {
+        sensitivity = parseInt(sliderSensitivity.value) / 100;
+        labelSensitivity.textContent = `Sensitivity: ${Math.round(sensitivity * 100)}%`;
+        saveSettings();
+    });
+}
+
+if (btnBobbing) {
+    btnBobbing.addEventListener('click', (e) => {
+        e.stopPropagation();
+        viewBobbingEnabled = !viewBobbingEnabled;
+        btnBobbing.textContent = `View Bobbing: ${viewBobbingEnabled ? 'ON' : 'OFF'}`;
+        saveSettings();
+    });
+}
+
 btnOptions.addEventListener('click', (e) => {
     e.stopPropagation();
+    updateUIFromSettings();
     mainMenu.style.display = 'none';
     optionsMenu.style.display = 'flex';
 });
@@ -1435,7 +1589,6 @@ const treePositions = [];
 const blockDamageState = new Map();
 const MAX_DAMAGE = 9;
 const CHUNK = 16;
-const VIEW = 3;
 
 // Времена ломания блоков (в миллисекундах)
 const blockBreakTimes = {
@@ -1874,8 +2027,6 @@ function isBlockAt(x, y, z) {
     return blockMap.has(`${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`);
 }
 
-let chunkTimer = 0;
-
 // Функция SpawnLoot - создает дроп предмета на месте разрушенного блока
 function spawnLoot(type, x, y, z) {
     droppedItems.push(new DroppedItem(type, x, y, z, 1));
@@ -1983,8 +2134,13 @@ function damageBlockAtRay() {
     }
 }
 
-function update() {
+let lastFrameTime = performance.now();
+function update(timestamp) {
     requestAnimationFrame(update);
+
+    const deltaTime = timestamp - lastFrameTime;
+    if (deltaTime < 1000 / fpsLimit) return;
+    lastFrameTime = timestamp - (deltaTime % (1000 / fpsLimit));
 
     // Обновляем облака (всегда, даже если игрок не в игре)
     updateClouds();
@@ -1993,6 +2149,9 @@ function update() {
     updateSky();
 
     if(controls.isLocked) {
+        // Apply view bobbing
+        camera.position.y -= lastBobOffset;
+
         chunkTimer++;
         if(chunkTimer > 20) {
             const cx = Math.floor(camera.position.x/CHUNK);
@@ -2080,6 +2239,15 @@ function update() {
         }
 
         if(camera.position.y < -30) { camera.position.y=20; velY=0; }
+
+        if (viewBobbingEnabled && (move.f || move.b || move.l || move.r) && canJump) {
+            bobTimer += 0.15;
+            lastBobOffset = Math.sin(bobTimer) * 0.1;
+        } else {
+            lastBobOffset = 0;
+            bobTimer = 0;
+        }
+        camera.position.y += lastBobOffset;
 
         // Непрерывное ломание при зажатой кнопке
         if(isLeftMouseDown) {
@@ -2293,7 +2461,7 @@ const spawnPos = findSafeSpawnPosition(4, 4);
 camera.position.set(spawnPos.x, spawnPos.y, spawnPos.z);
 
 initCraftingUI();
-update();
+requestAnimationFrame(update);
 
 window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth/window.innerHeight;
