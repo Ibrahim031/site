@@ -221,6 +221,12 @@ body {
     width: 60px !important;
     height: 60px !important;
     border: 3px solid #888 !important;
+    background: rgba(0, 0, 0, 0.5) !important;
+}
+
+.crafting-slot {
+    background: rgba(0, 0, 0, 0.5) !important;
+    border: 3px solid #555 !important;
 }
 
 #inventory-grid {
